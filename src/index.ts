@@ -13,8 +13,9 @@ const port = process.env.PORT || 3001;
 app.use(cors({
   origin: [
     'http://localhost:3000',
-    'https://your-frontend-domain.vercel.app', // Add your frontend domain
-    'https://*.vercel.app' // Allow all Vercel subdomains
+    'https://fimsbackend.vercel.app',
+    'https://fimsbackend-y9tl.vercel.app',
+    'https://*.vercel.app'
   ],
   methods: ['GET', 'POST'],
   allowedHeaders: ['Content-Type', 'Accept'],
