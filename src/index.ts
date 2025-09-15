@@ -13,8 +13,12 @@ import { validateEnv } from './lib/env';
 
 dotenv.config();
 
-// Validate environment variables
-validateEnv();
+// Validate environment variables (non-fatal in serverless to avoid crashes)
+try {
+  validateEnv();
+} catch (e) {
+  console.warn('Environment validation warning:', e instanceof Error ? e.message : e);
+}
 
 const app = express();
 const port = process.env.PORT || 3001;
@@ -48,19 +52,28 @@ const imageUpload = multer({
   }
 });
 
-// Create necessary directories
-const directories = [
-  path.join(__dirname, '..', 'uploads'),
-  path.join(__dirname, '..', 'public', 'pdfs'),
-  path.join(__dirname, '..', 'vector-store')
-];
-
-directories.forEach(dir => {
-  if (!fs.existsSync(dir)) {
-    fs.mkdirSync(dir, { recursive: true });
-    console.log(`Created directory: ${dir}`);
+// Create necessary directories (skip on read-only FS like Vercel serverless)
+(() => {
+  const directories = [
+    path.join(__dirname, '..', 'uploads'),
+    path.join(__dirname, '..', 'public', 'pdfs'),
+    path.join(__dirname, '..', 'vector-store')
+  ];
+  for (const dir of directories) {
+    try {
+      if (!fs.existsSync(dir)) {
+        fs.mkdirSync(dir, { recursive: true });
+        console.log(`Created directory: ${dir}`);
+      }
+    } catch (err: any) {
+      if (err && (err.code === 'EROFS' || err.code === 'ENOTSUP')) {
+        console.warn(`Skipping directory creation on read-only FS: ${dir}`);
+      } else {
+        console.warn(`Directory check/create failed for ${dir}:`, err?.message || err);
+      }
+    }
   }
-});
+})();
 
 let isInitialized = false;
 
@@ -71,8 +84,9 @@ initializeVectorStore()
     console.log('Vector store initialized successfully');
   })
   .catch((error) => {
+    // Do not crash serverless function; report as not initialized
+    isInitialized = false;
     console.error('Failed to initialize vector store:', error);
-    process.exit(1);
   });
 
 // General query endpoint (for home page)
