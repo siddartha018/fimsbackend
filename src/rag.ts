@@ -33,12 +33,21 @@ const openai = new OpenAI({
 });
 
 let vectorStore: FaissStore | null = null;
-const VECTOR_STORE_PATH = path.join(__dirname, '..', 'vector-store');
-const TRANSCRIPTIONS_DIR = path.join(__dirname, '..', 'transcriptions');
+// Use writable temp directory in serverless environments
+const VECTOR_STORE_PATH = process.env.VECTOR_STORE_PATH || path.join('/tmp', 'vector-store');
+const TRANSCRIPTIONS_DIR = process.env.TRANSCRIPTIONS_DIR || path.join('/tmp', 'transcriptions');
 
-// Ensure transcriptions directory exists
-if (!fs.existsSync(TRANSCRIPTIONS_DIR)) {
-  fs.mkdirSync(TRANSCRIPTIONS_DIR, { recursive: true });
+// Ensure transcriptions directory exists (skip if read-only)
+try {
+  if (!fs.existsSync(TRANSCRIPTIONS_DIR)) {
+    fs.mkdirSync(TRANSCRIPTIONS_DIR, { recursive: true });
+  }
+} catch (err: any) {
+  if (err && (err.code === 'EROFS' || err.code === 'ENOTSUP')) {
+    console.warn('Read-only FS: skipping transcriptions dir creation');
+  } else {
+    console.warn('Transcriptions dir create failed:', err?.message || err);
+  }
 }
 
 // Initialize Gemini API
@@ -319,7 +328,15 @@ async function copyPDFsToPublic() {
   try {
     // Create the target directory if it doesn't exist
     if (!fs.existsSync(targetDir)) {
-      fs.mkdirSync(targetDir, { recursive: true });
+      try {
+        fs.mkdirSync(targetDir, { recursive: true });
+      } catch (e: any) {
+        if (e && (e.code === 'EROFS' || e.code === 'ENOTSUP')) {
+          console.warn('Read-only FS: skipping public pdfs creation');
+          return;
+        }
+        throw e;
+      }
     }
 
     // Process each source directory
@@ -761,7 +778,8 @@ export async function initializeVectorStore() {
     }
 
     if (documents.length === 0) {
-      throw new Error('No documents loaded');
+      console.warn('No documents loaded for vector store initialization');
+      return;
     }
 
     const textSplitter = new RecursiveCharacterTextSplitter({
@@ -773,16 +791,32 @@ export async function initializeVectorStore() {
     
     // Create vector store directory if it doesn't exist
     if (!fs.existsSync(VECTOR_STORE_PATH)) {
-      fs.mkdirSync(VECTOR_STORE_PATH, { recursive: true });
+      try {
+        fs.mkdirSync(VECTOR_STORE_PATH, { recursive: true });
+      } catch (e: any) {
+        if (e && (e.code === 'EROFS' || e.code === 'ENOTSUP')) {
+          console.warn('Read-only FS: vector store path not creatable; using in-memory only');
+        } else {
+          throw e;
+        }
+      }
     }
 
     // Create and save the vector store
     vectorStore = await FaissStore.fromDocuments(splitDocs, embeddings);
-    await vectorStore.save(VECTOR_STORE_PATH);
+    try {
+      await vectorStore.save(VECTOR_STORE_PATH);
+    } catch (e: any) {
+      if (e && (e.code === 'EROFS' || e.code === 'ENOTSUP')) {
+        console.warn('Read-only FS: skipping vector store save');
+      } else {
+        throw e;
+      }
+    }
     
     console.log('Vector store initialized successfully with', documents.length, 'documents');
   } catch (error) {
     console.error('Error initializing vector store:', error);
-    throw error;
+    // Do not throw in serverless; leave uninitialized and let endpoints surface 503/empty states
   }
 } 
