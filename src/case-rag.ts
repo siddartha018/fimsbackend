@@ -299,7 +299,7 @@ export async function queryCaseDocuments(question: string, caseId: string) {
       };
     }
 
-    // Create the prompt
+    // Create the prompt and enhance it a bit 
     const prompt = `You are an AI assistant helping with a case named "${caseData.name}". 
 Your task is to provide accurate, relevant information based solely on the provided context.
 
