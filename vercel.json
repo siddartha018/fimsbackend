@@ -3,7 +3,22 @@
   "builds": [
     {
       "src": "src/index.ts",
-      "use": "@vercel/node"
+      "use": "@vercel/node",
+      "config": {
+        "includeFiles": [
+          "public/pdfs/**"
+        ],
+        "excludeFiles": [
+          "uploads/**",
+          "temp-uploads/**",
+          "transcriptions/**",
+          "us_census/**",
+          "vector-store/**",
+          "vector_store/**",
+          "case-vector-stores/**",
+          "**/*.map"
+        ]
+      }
     }
   ],
   "routes": [
@@ -12,4 +27,4 @@
       "dest": "src/index.ts"
     }
   ]
-} 
+}
